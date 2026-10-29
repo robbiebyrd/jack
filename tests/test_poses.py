@@ -40,7 +40,7 @@ def test_repo_poses_file_matches_the_spec():
     profiles = load_profiles([REPO_POSES], SUPPLY)
     mouth = profiles["mouth"]
     assert (mouth.calibrated, mouth.min_v, mouth.max_v, mouth.sign) == (True, 1.0, 6.0, 1)
-    assert mouth.holds == (Hold(-5.0, 0.25), Hold(-0.25, 1.0), Hold(2.0, 2.0), Hold(6.0, 0.5))
+    assert mouth.holds == (Hold(-5.0, 2.5), Hold(-0.25, 10.0), Hold(2.0, 20.0), Hold(6.0, 5.0))
     assert (mouth.slew_v_per_s, mouth.rest, mouth.rest_pulse_v, mouth.rest_pulse_s) == (48.0, "brake", -0.5, 0.08)
     assert mouth.poses == {"close": Pose(-1.0, 0.25), "relax": Pose(2.0, 0.5), "open": Pose(6.0, 0.5)}
     hand = profiles["hand"]

@@ -11,9 +11,12 @@ min_v = 1.0          # opens very slightly; kept for lip-sync fidelity (Boss, 20
 max_v = 6.0          # fully open (calibration)
 sign = 1             # positive volts open the mouth (re-measured on channel A, 2026-10-02)
 slew_v_per_s = 48.0  # twice the calibrated 24 V/s ramp, Boss's call (2026-09-28)
-holds = [            # calibration 2026-10-02
-  { volts = 2.0, seconds = 2.0 }, { volts = 6.0, seconds = 0.5 },
-  { volts = -0.25, seconds = 1.0 }, { volts = -5.0, seconds = 0.25 },
+# 10x the calibrated holds of 2026-10-02 (2 V 2 s, 6 V 0.5 s, -0.25 V 1 s, -5 V 0.25 s), Boss's call
+# (2026-10-29): at the measured values the stall budget tripped 1-2 s into continuous speech and
+# latched the mouth shut until a quiet moment. The trade is more stall heating on long loud passages.
+holds = [
+  { volts = 2.0, seconds = 20.0 }, { volts = 6.0, seconds = 5.0 },
+  { volts = -0.25, seconds = 10.0 }, { volts = -5.0, seconds = 2.5 },
 ]
 rest = "brake"
 rest_pulse_v = -0.5  # the mouth holds its pose unpowered, so resting needs a close pulse

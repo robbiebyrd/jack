@@ -487,7 +487,7 @@ the safe total time driven at a voltage):
 
 | Motor | Direction | Moves at | Safe hold |
 |---|---|---|---|
-| mouth | + opens, − closes | open 2–6 V (1 V opens very slightly), close −0.25 to −5 V | 2 V 2 s, 6 V 0.5 s, −0.25 V 1 s, −5 V 0.25 s |
+| mouth | + opens, − closes | open 2–6 V (1 V opens very slightly), close −0.25 to −5 V | 2 V 2 s, 6 V 0.5 s, −0.25 V 1 s, −5 V 0.25 s (measured; `poses.toml` runs 10× these, see below) |
 | hand | + curls, − opens | curl 3–6 V, open −0.5 to −6 V | 6–5 V 2 s, 3 V 5 s, −5 V 0.5 s, −3 V 1 s, −1 V 4 s |
 | pivot | + right, − left | 6–7 V | 6–7 V 4 s |
 
@@ -496,8 +496,14 @@ A full curl from open is +6 V for 1.5 s; a full open from curled is −5 V for
 
 In `poses.toml`: the mouth keeps its lip-sync range 1–6 V (1 V for
 fidelity), slew 48 V/s, close pulse −0.5 V/0.08 s, poses `close` −1 V,
-`relax` +2 V, `open` +6 V. The hand runs 3–6 V both ways (the lowest volts
-that move it both ways), poses `curl` +6 V and `open` −5 V. The pivot runs
+`relax` +2 V, `open` +6 V. The mouth's `holds` are **10× the measured
+holds** (2 V 20 s, 6 V 5 s, −0.25 V 10 s, −5 V 2.5 s; Boss, 2026-10-29): at
+the measured values the stall budget tripped 1–2 s into continuous speech
+(2 s at 2 V, 0.6 s at 6 V) and, since a tripped driver rests until lip sync
+asks for rest, the mouth then stayed shut until the level fell below
+`min_v` (about −30 dBFS at the default gain), which on a loud feed can be a
+long time. The trade is more stall heating on long loud passages. The hand
+runs 3–6 V both ways (the lowest volts that move it both ways), poses `curl` +6 V and `open` −5 V. The pivot runs
 6–7 V, poses `left`/`right` ±6 V for 4 s (Boss, 2026-10-04: 2 s and 3 s did not swing the arm fully; 4 s is the
 pivot's whole measured hold, so longer needs new hold measurements). The
 hand and pivot slew at 24 V/s (not measured). `holds` are the measured
