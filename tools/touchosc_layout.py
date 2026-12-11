@@ -1,5 +1,5 @@
 """Generate a TouchOSC layout (touchosc/jack.tosc) with a control for every Jack command and feedback message,
-plus a toggle per Vezer scene.
+plus a button per Vezer scene and STOP ALL.
 
 The motors and their poses come from poses.toml and the scenes from touchosc/scenes.toml, so after
 calibrating new poses or adding a scene run this again:
@@ -28,6 +28,7 @@ DEFAULT_SCENES = Path(__file__).resolve().parent.parent / "touchosc" / "scenes.t
 # A landscape tablet-sized canvas; TouchOSC scales it to the window.
 FRAME = (0, 0, 1024, 768)
 SCENES_PER_ROW = 5
+STOP_ALL_ADDRESS = "/vezer/stopcomps"
 
 # TouchOSC connection slots, one character each. The hosts and ports are set in TouchOSC, not in the
 # layout: connection 1 is Jack (10.10.0.54, send port 9000), connection 2 is Vezer (127.0.0.1, 9006).
@@ -48,7 +49,7 @@ VEZER_COLOUR: Colour = (0.2, 0.7, 0.7, 1.0)
 
 
 def build_layout(profiles: Mapping[str, MotorProfile], receive_port: int, scenes: Sequence[str]) -> py2tosc.Document:
-    """The whole dashboard: a header row of global controls, one column per motor, then rows of Vezer scene toggles."""
+    """The whole dashboard: a header row of global controls, one column per motor, then rows of Vezer scene buttons."""
     header = ui.row(
         _press_button(
             "Subscribe", "/jack/subscribe", GREEN, args=[ui.const(str(receive_port), conversion=Conversion.INTEGER)]
@@ -105,36 +106,39 @@ def _motor_column(name: str, profile: MotorProfile, pose_rows: int) -> py2tosc.C
 
 
 def _vezer_rows(scenes: Sequence[str]) -> list[py2tosc.Control]:
-    """Rows of SCENES_PER_ROW scene toggles, the last padded with spacers so every row lines up."""
+    """Rows of SCENES_PER_ROW buttons, one per scene then STOP ALL; the last row is padded so every row lines up."""
+    buttons = [_scene_button(scene) for scene in scenes]
+    buttons.append(
+        _press_button("STOP ALL", STOP_ALL_ADDRESS, RED, args=[], name="vezer_stop_all", connections=VEZER_CONNECTION)
+    )
     rows = []
-    for n, start in enumerate(range(0, len(scenes), SCENES_PER_ROW)):
-        toggles = [_scene_toggle(scene) for scene in scenes[start : start + SCENES_PER_ROW]]
-        spacers = [_spacer(f"vezer_spare_{n}_{i}") for i in range(SCENES_PER_ROW - len(toggles))]
-        rows.append(ui.row(*toggles, *spacers, gap=8, name=f"vezer_row_{n}"))
+    for n, start in enumerate(range(0, len(buttons), SCENES_PER_ROW)):
+        chunk = buttons[start : start + SCENES_PER_ROW]
+        spacers = [_spacer(f"vezer_spare_{n}_{i}") for i in range(SCENES_PER_ROW - len(chunk))]
+        rows.append(ui.row(*chunk, *spacers, gap=8, name=f"vezer_row_{n}"))
     return rows
 
 
-def _scene_toggle(scene: str) -> py2tosc.Control:
-    """A toggle that starts (1) a Vezer composition on its first press and stops it (0) on the next.
+def _scene_button(scene: str) -> py2tosc.Control:
+    """A momentary button that plays one Vezer composition.
 
-    Vezer plays one composition at a time, so turning a scene on first sends /vezer/stopcomps (no
-    arguments); TouchOSC sends a control's messages in list order.
+    Vezer plays one composition at a time, so the press first sends /vezer/stopcomps (no arguments)
+    and then the play; TouchOSC sends a control's messages in list order. Nothing is sent on release,
+    so a lit button never claims a scene is playing when it isn't.
     """
-    toggle = py2tosc.button(
+    button = py2tosc.button(
         name=f"vezer_{_slug(scene)}",
         color=VEZER_COLOUR,
-        button_type=ButtonType.TOGGLE_PRESS,
         messages=[
-            ui.osc("/vezer/stopcomps", args=[], on="RISE", receive=False, connections=VEZER_CONNECTION),
-            ui.osc(
+            _press(STOP_ALL_ADDRESS, args=[], connections=VEZER_CONNECTION),
+            _press(
                 f"/vezer/{scene}/play",
                 args=[ui.value("x", conversion=Conversion.INTEGER)],
-                receive=False,
                 connections=VEZER_CONNECTION,
             ),
         ],
     )
-    return ui.labelled(toggle, scene, size=16)
+    return ui.labelled(button, scene, size=16)
 
 
 def _spacer(name: str) -> py2tosc.Control:
@@ -143,15 +147,26 @@ def _spacer(name: str) -> py2tosc.Control:
 
 
 def _press_button(
-    caption: str, address: str, colour: Colour, *, args: Sequence[object] | None = None, name: str | None = None
+    caption: str,
+    address: str,
+    colour: Colour,
+    *,
+    args: Sequence[object] | None = None,
+    name: str | None = None,
+    connections: str = JACK_CONNECTION,
 ) -> py2tosc.Control:
     """A momentary button that sends once, on press (its release would be ignored by Jack anyway)."""
     button = py2tosc.button(
         name=name or _slug(address),
         color=colour,
-        messages=[ui.osc(address, args=args, on="RISE", receive=False, connections=JACK_CONNECTION)],
+        messages=[_press(address, args=args, connections=connections)],
     )
     return ui.labelled(button, caption, size=16)
+
+
+def _press(address: str, *, args: Sequence[object] | None, connections: str) -> py2tosc.OscMessage:
+    """A message sent once, on press; `args=[]` sends the bare address."""
+    return ui.osc(address, args=args, on="RISE", receive=False, connections=connections)
 
 
 def _mouth_mode_toggle() -> py2tosc.Control:

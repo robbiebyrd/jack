@@ -165,7 +165,13 @@ def vezer_bindings(doc):
     return [(a, m, c) for a, m, c in bindings(doc) if a.startswith("/vezer/")]
 
 
-def test_every_scene_has_a_play_toggle_sending_an_integer_on_connection_two():
+def scene_buttons(doc):
+    """(control, [addresses in message order]) for every scene button."""
+    plays = {c.get("name"): c for a, _, c in vezer_bindings(doc) if a.endswith("/play")}
+    return [(control, [address(m) for m in control.messages]) for control in plays.values()]
+
+
+def test_every_scene_has_a_momentary_button_sending_play_1_on_connection_two():
     doc = build_layout(PROFILES, PORT, SCENES)
     plays = [b for b in vezer_bindings(doc) if b[0].endswith("/play")]
     assert {a for a, _, _ in plays} == {f"/vezer/{scene}/play" for scene in SCENES}
@@ -173,32 +179,42 @@ def test_every_scene_has_a_play_toggle_sending_an_integer_on_connection_two():
         [argument] = message.arguments
         assert (argument.type, argument.value, argument.conversion) == (PartialType.VALUE, "x", Conversion.INTEGER)
         assert (message.send, message.receive, message.connections) == (True, False, VEZER_CONNECTION)
-        # Both the 1 and the 0 must go out, so the play message fires on any change, not just the rise.
-        assert [t.condition for t in message.triggers] == [TriggerCondition.ANY]
-        assert control.get("buttonType") == ButtonType.TOGGLE_PRESS
+        # Only the press goes out, as a 1; a lit button never claims a scene is playing when it isn't.
+        assert [t.condition for t in message.triggers] == [TriggerCondition.RISE]
+        assert control.get("buttonType") == ButtonType.MOMENTARY
 
 
-def test_vezer_toggles_sit_below_the_motors_in_rows_of_five():
+def test_each_scene_button_stops_every_composition_before_playing_its_own():
+    """Vezer plays one composition at a time, so a press sends /vezer/stopcomps (no arguments) and then the play."""
+    doc = build_layout(PROFILES, PORT, SCENES)
+    assert scene_buttons(doc)
+    for control, addresses in scene_buttons(doc):
+        assert len(addresses) == 2 and addresses[0] == "/vezer/stopcomps" and addresses[1].endswith("/play")
+        stop = control.messages[0]
+        assert stop.arguments == []
+        assert [t.condition for t in stop.triggers] == [TriggerCondition.RISE]
+        assert (stop.send, stop.receive, stop.connections) == (True, False, VEZER_CONNECTION)
+
+
+def test_stop_all_button_sends_stopcomps_alone_on_connection_two():
+    doc = build_layout(PROFILES, PORT, SCENES)
+    [stop_all] = [c for c in doc.walk() if c.get("name") == "vezer_stop_all"]
+    [message] = stop_all.messages
+    assert (address(message), message.arguments, message.connections) == ("/vezer/stopcomps", [], VEZER_CONNECTION)
+    assert [t.condition for t in message.triggers] == [TriggerCondition.RISE]
+
+
+def test_vezer_buttons_sit_below_the_motors_in_rows_of_five_ending_with_stop_all():
     doc = build_layout(PROFILES, PORT, SCENES)
     [vezer] = [c for c in doc.walk() if c.get("name") == "vezer"]
     [motors] = [c for c in doc.walk() if c.get("name") == "motors"]
     assert vezer.frame.y >= motors.frame.y + motors.frame.h
     rows = [c for c in vezer.children if c.get("name", "").startswith("vezer_row_")]
-    assert [len([b for b in row.walk() if b.control_type.value == "BUTTON"]) for row in rows] == [5, 4]
+    buttons = [[b for b in row.walk() if b.control_type.value == "BUTTON"] for row in rows]
+    assert [len(row) for row in buttons] == [5, 5]
+    assert buttons[-1][-1].get("name") == "vezer_stop_all"
 
 
 @pytest.mark.parametrize("count", [1, 5, 9])
 def test_any_scene_count_gives_a_valid_layout(count):
     assert build_layout(PROFILES, PORT, SCENES[:count]).validate() == []
-
-
-def test_each_scene_toggle_stops_every_composition_before_playing_its_own():
-    """Vezer plays one composition at a time, so a press sends /vezer/stopcomps (no arguments) and then the play."""
-    doc = build_layout(PROFILES, PORT, SCENES)
-    for _, _, control in vezer_bindings(doc):
-        addresses = [address(m) for m in control.messages]
-        assert addresses == ["/vezer/stopcomps", addresses[1]] and addresses[1].endswith("/play")
-        stop = control.messages[0]
-        assert stop.arguments == []
-        assert [t.condition for t in stop.triggers] == [TriggerCondition.RISE]
-        assert (stop.send, stop.receive, stop.connections) == (True, False, VEZER_CONNECTION)

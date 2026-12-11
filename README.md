@@ -238,13 +238,14 @@ TouchOSC 1.x, checked with py2tosc's validator but not yet opened in TouchOSC it
 
 - a header row: Subscribe, Ping, a Mumble light, the Mouth show/live toggle and REST ALL;
 - one column per motor: a fader, a volts readout, a MAX HOLD light, a button per pose and Rest;
-- two rows of Vezer scene toggles read from `touchosc/scenes.toml`: turning one on sends
-  `/vezer/stopcomps` and then `/vezer/<scene>/play 1`, turning it off sends `/vezer/<scene>/play 0`.
+- rows of Vezer scene buttons (five per row) read from `touchosc/scenes.toml`, then STOP ALL. A scene
+  button sends `/vezer/stopcomps` and then `/vezer/<scene>/play 1` on press and nothing on release,
+  so Vezer plays one composition at a time; STOP ALL sends `/vezer/stopcomps` alone.
 
 In TouchOSC's connection settings set connection 1 to host `10.10.0.54`, send port `9000` and
-receive port `21601` (Jack), and connection 2 to host `127.0.0.1`, send port `9006` (Vezer, on
-the same Mac as TouchOSC), then press Subscribe. The layout pins Jack's controls to connection 1
-and the Vezer toggles to connection 2, so neither sees the other's traffic. The layout is
+receive port `21601` (Jack), and connection 2 to host `127.0.0.1`, send port `9006` and receive
+port `8000` (Vezer, on the same Mac as TouchOSC), then press Subscribe. The layout pins Jack's
+controls to connection 1 and the Vezer buttons to connection 2, so neither sees the other's traffic. The layout is
 generated from `poses.toml` and `touchosc/scenes.toml`, so after calibrating or renaming poses, or
 editing the scene list, regenerate it (on the Mac):
 

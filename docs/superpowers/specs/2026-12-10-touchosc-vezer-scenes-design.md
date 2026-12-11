@@ -8,11 +8,13 @@ section: one toggle per scene that starts (1) or stops (0) that Vezer compositio
 
 ## Goals
 
-- Rows of toggle buttons under the motor columns, one per scene, five per row.
-- Each sends `/vezer/<scene>/play` with an integer: 1 on the first press, 0 on the next
-  (TouchOSC `TOGGLE_PRESS`).
-- The press that turns a scene on first sends `/vezer/stopcomps` (no arguments), so Vezer never
-  plays two compositions at once (Boss, added during execution).
+- Rows of momentary buttons under the motor columns, one per scene then STOP ALL, five per row.
+- A scene press sends `/vezer/stopcomps` (no arguments) and then `/vezer/<scene>/play` with
+  integer 1; the release sends nothing. STOP ALL sends `/vezer/stopcomps` alone.
+- Revised during execution (Boss): the first cut used toggles (1 on, 0 off). Boss then asked for
+  `stopcomps` ahead of every play, which left the previous scene's toggle lit after it had been
+  stopped. Boss chose momentary buttons plus STOP ALL over documenting that quirk or building a
+  radio group with TouchOSC local messages (unverifiable here, risk of stray `play 0`).
 - Those messages go to Vezer only: TouchOSC connection 2, which Boss sets to host `127.0.0.1`,
   send port `9006` (Vezer runs on the same Mac as TouchOSC).
 - Jack's existing messages go to Jack only: connection 1 (today `10.10.0.54:9000`). Today every
@@ -25,10 +27,9 @@ section: one toggle per scene that starts (1) or stops (0) that Vezer compositio
 ## Non-goals
 
 - No Jack-side code changes; Jack never sees these messages.
-- No Vezer feedback into the buttons: Vezer isn't asked to report play state, so a button stays
-  lit until pressed again even if the composition ends. (Boss can add feedback later if Vezer's
-  OSC output is enabled.)
-- Toggles are independent, not a radio group: pressing one scene doesn't un-toggle another.
+- No Vezer feedback into the buttons yet: a button lights only while pressed, so the panel doesn't
+  show which scene is running. Vezer sends OSC feedback from 127.0.0.1 port 8000, so this can be
+  added once its messages are known.
 
 ## Constraints
 
