@@ -23,6 +23,11 @@ DEFAULT_OUT = Path(__file__).resolve().parent.parent / "touchosc" / "jack.tosc"
 # A landscape tablet-sized canvas; TouchOSC scales it to the window.
 FRAME = (0, 0, 1024, 768)
 
+# TouchOSC connection slots, one character each. The hosts and ports are set in TouchOSC, not in the
+# layout: connection 1 is Jack (10.10.0.54, send port 9000), connection 2 is Vezer (127.0.0.1, 9006).
+JACK_CONNECTION = "1000000000"
+VEZER_CONNECTION = "0100000000"
+
 Colour = tuple[float, float, float, float]
 
 GREY: Colour = (0.25, 0.25, 0.25, 1.0)
@@ -67,7 +72,7 @@ def _motor_column(name: str, profile: MotorProfile, pose_rows: int) -> py2tosc.C
         color=colour,
         centered=low < 0,
         values=[Value("x", default=rest, default_pull=100), Value("touch", default=False)],
-        messages=[ui.osc(f"/jack/{name}", args=[ui.value("x", scale=(low, 1.0))])],
+        messages=[ui.osc(f"/jack/{name}", args=[ui.value("x", scale=(low, 1.0))], connections=JACK_CONNECTION)],
     )
     poses = [_press_button(pose, f"/jack/{name}/pose/{pose}", colour) for pose in profile.poses]
     spacers = [_spacer(f"{name}_spare_{n}") for n in range(pose_rows - len(poses))]
@@ -97,7 +102,7 @@ def _press_button(
     button = py2tosc.button(
         name=name or _slug(address),
         color=colour,
-        messages=[ui.osc(address, args=args, on="RISE", receive=False)],
+        messages=[ui.osc(address, args=args, on="RISE", receive=False, connections=JACK_CONNECTION)],
     )
     return ui.labelled(button, caption, size=16)
 
@@ -108,7 +113,7 @@ def _mouth_mode_toggle() -> py2tosc.Control:
         name="mouth_mode_show",
         color=BLUE,
         button_type=ButtonType.TOGGLE_PRESS,
-        messages=[ui.osc("/jack/mouth/mode/show")],
+        messages=[ui.osc("/jack/mouth/mode/show", connections=JACK_CONNECTION)],
     )
     return ui.labelled(toggle, "Mouth: show control", size=16)
 
@@ -119,7 +124,7 @@ def _indicator(caption: str, address: str, colour: Colour, *, name: str | None =
         name=name or _slug(address),
         color=colour,
         interactive=False,
-        messages=[ui.osc(address, send=False)],
+        messages=[ui.osc(address, send=False, connections=JACK_CONNECTION)],
     )
     return ui.labelled(light, caption, size=14)
 
@@ -130,7 +135,7 @@ def _readout(name: str, address: str) -> py2tosc.Control:
         name=name,
         text_size=16,
         values=[Value("text", default="0.0"), Value("touch", default=False)],
-        messages=[ui.osc(address, args=[ui.value("text")], var="text", send=False)],
+        messages=[ui.osc(address, args=[ui.value("text")], var="text", send=False, connections=JACK_CONNECTION)],
     )
 
 

@@ -5,7 +5,7 @@ from py2tosc.enums import Conversion, PartialType, TriggerCondition
 
 from jack.show.motion.motors import motor_spec
 from tests.profiles import PROFILES
-from tools.touchosc_layout import build_layout
+from tools.touchosc_layout import JACK_CONNECTION, build_layout
 
 PORT = 21601
 
@@ -108,3 +108,10 @@ def test_released_faders_snap_back_to_rest():
         rest = 0.5 if motor_spec(motor).two_sided else 0.0
         x = fader.value("x")
         assert (motor, x.default, x.default_pull) == (motor, rest, 100)
+
+
+def test_jack_messages_use_connection_one_only():
+    doc = build_layout(PROFILES, PORT)
+    jack = [(a, m.connections) for a, m, _ in bindings(doc) if a.startswith("/jack/")]
+    assert jack
+    assert {connections for _, connections in jack} == {JACK_CONNECTION}
