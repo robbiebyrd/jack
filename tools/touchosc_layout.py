@@ -1,12 +1,13 @@
 """Generate a TouchOSC layout (touchosc/jack.tosc) with a control for every Jack command and feedback message,
-plus a button per Vezer scene and STOP ALL.
+plus a toggle per Vezer scene and STOP ALL.
 
 The motors and their poses come from poses.toml and the scenes from touchosc/scenes.toml, so after
 calibrating new poses or adding a scene run this again:
     .venv/bin/python -m tools.touchosc_layout            # writes touchosc/jack.tosc
     .venv/bin/python -m tools.touchosc_layout --port 21601 --scenes touchosc/scenes.toml --out touchosc/jack.tosc
 Open the file in TouchOSC, set connection 1 to host 10.10.0.54, send port 9000 and receive port
---port, and connection 2 to host 127.0.0.1, send port 9006 (Vezer), then press Subscribe. See
+--port, and connection 2 to host 127.0.0.1, send port 9006, receive port 8000 (Vezer), then press
+Subscribe. See
 "TouchOSC support" in SPEC.md and the README.
 """
 
@@ -49,7 +50,7 @@ VEZER_COLOUR: Colour = (0.2, 0.7, 0.7, 1.0)
 
 
 def build_layout(profiles: Mapping[str, MotorProfile], receive_port: int, scenes: Sequence[str]) -> py2tosc.Document:
-    """The whole dashboard: a header row of global controls, one column per motor, then rows of Vezer scene buttons."""
+    """The whole dashboard: a header row of global controls, one column per motor, then rows of Vezer scene toggles."""
     header = ui.row(
         _press_button(
             "Subscribe", "/jack/subscribe", GREEN, args=[ui.const(str(receive_port), conversion=Conversion.INTEGER)]
@@ -106,8 +107,8 @@ def _motor_column(name: str, profile: MotorProfile, pose_rows: int) -> py2tosc.C
 
 
 def _vezer_rows(scenes: Sequence[str]) -> list[py2tosc.Control]:
-    """Rows of SCENES_PER_ROW buttons, one per scene then STOP ALL; the last row is padded so every row lines up."""
-    buttons = [_scene_button(scene) for scene in scenes]
+    """Rows of SCENES_PER_ROW controls, a toggle per scene then STOP ALL; the last row is padded to line up."""
+    buttons = [_scene_toggle(scene) for scene in scenes]
     buttons.append(
         _press_button("STOP ALL", STOP_ALL_ADDRESS, RED, args=[], name="vezer_stop_all", connections=VEZER_CONNECTION)
     )
@@ -119,26 +120,28 @@ def _vezer_rows(scenes: Sequence[str]) -> list[py2tosc.Control]:
     return rows
 
 
-def _scene_button(scene: str) -> py2tosc.Control:
-    """A momentary button that plays one Vezer composition.
+def _scene_toggle(scene: str) -> py2tosc.Control:
+    """A toggle that plays one Vezer composition and follows its state.
 
-    Vezer plays one composition at a time, so the press first sends /vezer/stopcomps (no arguments)
-    and then the play; TouchOSC sends a control's messages in list order. Nothing is sent on release,
-    so a lit button never claims a scene is playing when it isn't.
+    Turning it on sends /vezer/stopcomps (no arguments) and then /vezer/<scene>/play 1, so Vezer plays
+    one composition at a time; TouchOSC sends a control's messages in list order. Turning it off sends
+    play 0. Vezer reports /vezer/<scene>/play 1|0 itself (from 127.0.0.1:8000), so the toggle also goes
+    dark when stopcomps or the composition's end stops the scene.
     """
-    button = py2tosc.button(
+    toggle = py2tosc.button(
         name=f"vezer_{_slug(scene)}",
         color=VEZER_COLOUR,
+        button_type=ButtonType.TOGGLE_PRESS,
         messages=[
             _press(STOP_ALL_ADDRESS, args=[], connections=VEZER_CONNECTION),
-            _press(
+            ui.osc(
                 f"/vezer/{scene}/play",
                 args=[ui.value("x", conversion=Conversion.INTEGER)],
                 connections=VEZER_CONNECTION,
             ),
         ],
     )
-    return ui.labelled(button, scene, size=16)
+    return ui.labelled(toggle, scene, size=16)
 
 
 def _spacer(name: str) -> py2tosc.Control:

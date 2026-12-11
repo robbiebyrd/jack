@@ -8,13 +8,16 @@ section: one toggle per scene that starts (1) or stops (0) that Vezer compositio
 
 ## Goals
 
-- Rows of momentary buttons under the motor columns, one per scene then STOP ALL, five per row.
-- A scene press sends `/vezer/stopcomps` (no arguments) and then `/vezer/<scene>/play` with
-  integer 1; the release sends nothing. STOP ALL sends `/vezer/stopcomps` alone.
-- Revised during execution (Boss): the first cut used toggles (1 on, 0 off). Boss then asked for
-  `stopcomps` ahead of every play, which left the previous scene's toggle lit after it had been
-  stopped. Boss chose momentary buttons plus STOP ALL over documenting that quirk or building a
-  radio group with TouchOSC local messages (unverifiable here, risk of stray `play 0`).
+- Rows of toggles under the motor columns, one per scene then a STOP ALL button, five per row.
+- Turning a toggle on sends `/vezer/stopcomps` (no arguments) and then `/vezer/<scene>/play`
+  with integer 1; turning it off sends `play` 0. STOP ALL sends `/vezer/stopcomps` alone.
+- Each toggle also receives its own `/vezer/<scene>/play`. Measured 2026-12-10: Vezer reports
+  `play` 1/0 from 127.0.0.1:8000 on every start and stop, including OSC-triggered ones, so a
+  toggle goes dark when `stopcomps` or the composition's end stops its scene.
+- Revised during execution (Boss): the first cut used toggles without feedback. Boss then asked
+  for `stopcomps` ahead of every play, which left the previous scene's toggle lit after it had
+  been stopped, so Boss chose momentary buttons plus STOP ALL. Boss then pointed out Vezer's
+  feedback port; once its messages were measured, Boss approved toggles that follow Vezer.
 - Those messages go to Vezer only: TouchOSC connection 2, which Boss sets to host `127.0.0.1`,
   send port `9006` (Vezer runs on the same Mac as TouchOSC).
 - Jack's existing messages go to Jack only: connection 1 (today `10.10.0.54:9000`). Today every
@@ -27,9 +30,7 @@ section: one toggle per scene that starts (1) or stops (0) that Vezer compositio
 ## Non-goals
 
 - No Jack-side code changes; Jack never sees these messages.
-- No Vezer feedback into the buttons yet: a button lights only while pressed, so the panel doesn't
-  show which scene is running. Vezer sends OSC feedback from 127.0.0.1 port 8000, so this can be
-  added once its messages are known.
+- No use of Vezer's other feedback (`loop`, `rewind`, `/vezer/current/name`, playhead).
 
 ## Constraints
 

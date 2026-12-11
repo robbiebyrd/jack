@@ -238,9 +238,11 @@ TouchOSC 1.x, checked with py2tosc's validator but not yet opened in TouchOSC it
 
 - a header row: Subscribe, Ping, a Mumble light, the Mouth show/live toggle and REST ALL;
 - one column per motor: a fader, a volts readout, a MAX HOLD light, a button per pose and Rest;
-- rows of Vezer scene buttons (five per row) read from `touchosc/scenes.toml`, then STOP ALL. A scene
-  button sends `/vezer/stopcomps` and then `/vezer/<scene>/play 1` on press and nothing on release,
-  so Vezer plays one composition at a time; STOP ALL sends `/vezer/stopcomps` alone.
+- rows of Vezer scene toggles (five per row) read from `touchosc/scenes.toml`, then STOP ALL. Turning
+  a scene on sends `/vezer/stopcomps` and then `/vezer/<scene>/play 1`, so Vezer plays one
+  composition at a time; turning it off sends `play 0`. Each toggle also listens on its own
+  `/vezer/<scene>/play`, which Vezer reports as 1 or 0 from port 8000, so a toggle goes dark when
+  another scene replaces it or the composition ends. STOP ALL sends `/vezer/stopcomps` alone.
 
 In TouchOSC's connection settings set connection 1 to host `10.10.0.54`, send port `9000` and
 receive port `21601` (Jack), and connection 2 to host `127.0.0.1`, send port `9006` and receive
