@@ -241,7 +241,7 @@ TouchOSC 1.x, checked with py2tosc's validator but not yet opened in TouchOSC it
 - rows of Vezer scene toggles (five per row) read from `touchosc/scenes.toml`, then STOP ALL. Turning
   a scene on sends `/vezer/stopcomps` and then `/vezer/<scene>/play 1`, so Vezer plays one
   composition at a time; turning it off sends `play 0`. Each toggle also listens on its own
-  `/vezer/<scene>/play`, which Vezer reports as 1 or 0 from port 8000, so a toggle goes dark when
+  `/vezer/<scene>/play`, which Vezer reports as 1 or 0 to port 8000, so a toggle goes dark when
   another scene replaces it or the composition ends. STOP ALL sends `/vezer/stopcomps` alone.
 
 In TouchOSC's connection settings set connection 1 to host `10.10.0.54`, send port `9000` and

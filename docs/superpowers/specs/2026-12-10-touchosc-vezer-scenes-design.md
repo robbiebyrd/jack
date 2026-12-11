@@ -12,7 +12,7 @@ section: one toggle per scene that starts (1) or stops (0) that Vezer compositio
 - Turning a toggle on sends `/vezer/stopcomps` (no arguments) and then `/vezer/<scene>/play`
   with integer 1; turning it off sends `play` 0. STOP ALL sends `/vezer/stopcomps` alone.
 - Each toggle also receives its own `/vezer/<scene>/play`. Measured 2026-12-10: Vezer reports
-  `play` 1/0 from 127.0.0.1:8000 on every start and stop, including OSC-triggered ones, so a
+  `play` 1/0 to local UDP port 8000 on every start and stop, including OSC-triggered ones, so a
   toggle goes dark when `stopcomps` or the composition's end stops its scene.
 - Revised during execution (Boss): the first cut used toggles without feedback. Boss then asked
   for `stopcomps` ahead of every play, which left the previous scene's toggle lit after it had

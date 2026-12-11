@@ -172,7 +172,7 @@ def scene_buttons(doc):
 
 
 def test_every_scene_has_a_toggle_that_sends_and_follows_play_on_connection_two():
-    """Vezer reports /vezer/<scene>/play 1|0 from 127.0.0.1:8000, so the toggle both commands and shows the state."""
+    """Vezer reports /vezer/<scene>/play 1|0 to local port 8000, so the toggle both commands and shows the state."""
     doc = build_layout(PROFILES, PORT, SCENES)
     plays = [b for b in vezer_bindings(doc) if b[0].endswith("/play")]
     assert {a for a, _, _ in plays} == {f"/vezer/{scene}/play" for scene in SCENES}

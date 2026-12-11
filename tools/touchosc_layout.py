@@ -7,8 +7,7 @@ calibrating new poses or adding a scene run this again:
     .venv/bin/python -m tools.touchosc_layout --port 21601 --scenes touchosc/scenes.toml --out touchosc/jack.tosc
 Open the file in TouchOSC, set connection 1 to host 10.10.0.54, send port 9000 and receive port
 --port, and connection 2 to host 127.0.0.1, send port 9006, receive port 8000 (Vezer), then press
-Subscribe. See
-"TouchOSC support" in SPEC.md and the README.
+Subscribe. See "TouchOSC support" in SPEC.md and the README.
 """
 
 import argparse
@@ -32,7 +31,8 @@ SCENES_PER_ROW = 5
 STOP_ALL_ADDRESS = "/vezer/stopcomps"
 
 # TouchOSC connection slots, one character each. The hosts and ports are set in TouchOSC, not in the
-# layout: connection 1 is Jack (10.10.0.54, send port 9000), connection 2 is Vezer (127.0.0.1, 9006).
+# layout: connection 1 is Jack (10.10.0.54, send port 9000), connection 2 is Vezer (127.0.0.1, send
+# port 9006, receive port 8000).
 JACK_CONNECTION = "1000000000"
 VEZER_CONNECTION = "0100000000"
 # Characters OSC 1.0 reserves in an address: a scene name holding one would give Vezer an address
@@ -125,7 +125,7 @@ def _scene_toggle(scene: str) -> py2tosc.Control:
 
     Turning it on sends /vezer/stopcomps (no arguments) and then /vezer/<scene>/play 1, so Vezer plays
     one composition at a time; TouchOSC sends a control's messages in list order. Turning it off sends
-    play 0. Vezer reports /vezer/<scene>/play 1|0 itself (from 127.0.0.1:8000), so the toggle also goes
+    play 0. Vezer reports /vezer/<scene>/play 1|0 itself (to UDP port 8000 on this Mac), so the toggle also goes
     dark when stopcomps or the composition's end stops the scene.
     """
     toggle = py2tosc.button(
