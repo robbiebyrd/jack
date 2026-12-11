@@ -1,10 +1,13 @@
-"""Generate a TouchOSC layout (touchosc/jack.tosc) with a control for every Jack command and feedback message.
+"""Generate a TouchOSC layout (touchosc/jack.tosc) with a control for every Jack command and feedback message,
+plus a toggle per Vezer scene.
 
-The motors and their poses come from poses.toml, so after calibrating new poses run this again:
+The motors and their poses come from poses.toml and the scenes from touchosc/scenes.toml, so after
+calibrating new poses or adding a scene run this again:
     .venv/bin/python -m tools.touchosc_layout            # writes touchosc/jack.tosc
-    .venv/bin/python -m tools.touchosc_layout --port 21601 --out touchosc/jack.tosc
-Open the file in TouchOSC, set its OSC connection to host 10.10.0.54, send port 9000 and receive
-port --port, then press Subscribe. See "TouchOSC support" in SPEC.md and the README.
+    .venv/bin/python -m tools.touchosc_layout --port 21601 --scenes touchosc/scenes.toml --out touchosc/jack.tosc
+Open the file in TouchOSC, set connection 1 to host 10.10.0.54, send port 9000 and receive port
+--port, and connection 2 to host 127.0.0.1, send port 9006 (Vezer), then press Subscribe. See
+"TouchOSC support" in SPEC.md and the README.
 """
 
 import argparse
@@ -24,6 +27,7 @@ DEFAULT_OUT = Path(__file__).resolve().parent.parent / "touchosc" / "jack.tosc"
 DEFAULT_SCENES = Path(__file__).resolve().parent.parent / "touchosc" / "scenes.toml"
 # A landscape tablet-sized canvas; TouchOSC scales it to the window.
 FRAME = (0, 0, 1024, 768)
+SCENES_PER_ROW = 5
 
 # TouchOSC connection slots, one character each. The hosts and ports are set in TouchOSC, not in the
 # layout: connection 1 is Jack (10.10.0.54, send port 9000), connection 2 is Vezer (127.0.0.1, 9006).
@@ -40,10 +44,11 @@ RED = (0.85, 0.2, 0.2, 1.0)
 GREEN = (0.2, 0.75, 0.3, 1.0)
 BLUE = (0.2, 0.45, 0.85, 1.0)
 MOTOR_COLOURS = {"mouth": (0.85, 0.55, 0.2, 1.0), "hand": BLUE, "pivot": (0.6, 0.35, 0.8, 1.0), "elbow": GREEN}
+VEZER_COLOUR: Colour = (0.2, 0.7, 0.7, 1.0)
 
 
-def build_layout(profiles: Mapping[str, MotorProfile], receive_port: int) -> py2tosc.Document:
-    """The whole dashboard: a header row of global controls over one column per motor."""
+def build_layout(profiles: Mapping[str, MotorProfile], receive_port: int, scenes: Sequence[str]) -> py2tosc.Document:
+    """The whole dashboard: a header row of global controls, one column per motor, then rows of Vezer scene toggles."""
     header = ui.row(
         _press_button(
             "Subscribe", "/jack/subscribe", GREEN, args=[ui.const(str(receive_port), conversion=Conversion.INTEGER)]
@@ -60,7 +65,11 @@ def build_layout(profiles: Mapping[str, MotorProfile], receive_port: int) -> py2
     motors = ui.row(
         *(_motor_column(name, profile, pose_rows) for name, profile in profiles.items()), gap=12, name="motors"
     )
-    doc = py2tosc.Document(root=ui.column(header, motors, sizes=(1, 7), gap=12, pad=12, frame=FRAME, name="jack"))
+    vezer_rows = _vezer_rows(scenes)
+    vezer = ui.column(*vezer_rows, gap=8, name="vezer")
+    doc = py2tosc.Document(
+        root=ui.column(header, motors, vezer, sizes=(1, 7, len(vezer_rows)), gap=12, pad=12, frame=FRAME, name="jack")
+    )
     doc.resolve()
     return doc
 
@@ -93,6 +102,34 @@ def _motor_column(name: str, profile: MotorProfile, pose_rows: int) -> py2tosc.C
         gap=6,
         name=name,
     )
+
+
+def _vezer_rows(scenes: Sequence[str]) -> list[py2tosc.Control]:
+    """Rows of SCENES_PER_ROW scene toggles, the last padded with spacers so every row lines up."""
+    rows = []
+    for n, start in enumerate(range(0, len(scenes), SCENES_PER_ROW)):
+        toggles = [_scene_toggle(scene) for scene in scenes[start : start + SCENES_PER_ROW]]
+        spacers = [_spacer(f"vezer_spare_{n}_{i}") for i in range(SCENES_PER_ROW - len(toggles))]
+        rows.append(ui.row(*toggles, *spacers, gap=8, name=f"vezer_row_{n}"))
+    return rows
+
+
+def _scene_toggle(scene: str) -> py2tosc.Control:
+    """A toggle that starts (1) a Vezer composition on its first press and stops it (0) on the next."""
+    toggle = py2tosc.button(
+        name=f"vezer_{_slug(scene)}",
+        color=VEZER_COLOUR,
+        button_type=ButtonType.TOGGLE_PRESS,
+        messages=[
+            ui.osc(
+                f"/vezer/{scene}/play",
+                args=[ui.value("x", conversion=Conversion.INTEGER)],
+                receive=False,
+                connections=VEZER_CONNECTION,
+            )
+        ],
+    )
+    return ui.labelled(toggle, scene, size=16)
 
 
 def _spacer(name: str) -> py2tosc.Control:
@@ -182,16 +219,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--port", type=int, default=DEFAULT_RECEIVE_PORT, help="the port TouchOSC receives on (1024-65535)"
     )
+    parser.add_argument("--scenes", type=Path, default=DEFAULT_SCENES, help="TOML file listing Vezer scenes")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args(argv)
     if not 1024 <= args.port <= 65535:
         parser.error("--port must be 1024-65535 (Jack rejects lower subscribe ports)")
     # Repo defaults only: the layout describes the poses committed to the repo.
     profiles = load_profiles([POSES_PATHS[0]], SUPPLY_VOLTS)
-    doc = build_layout(profiles, args.port)
+    try:
+        scenes = load_scenes(args.scenes)
+    except ValueError as error:
+        parser.error(str(error))
+    doc = build_layout(profiles, args.port, scenes)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     doc.save(args.out)
-    print(f"Wrote {args.out} (receive port {args.port})")
+    print(f"Wrote {args.out} (receive port {args.port}, {len(scenes)} scenes)")
     return 0
 
 

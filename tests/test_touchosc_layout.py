@@ -2,13 +2,24 @@ from pathlib import Path
 
 import py2tosc
 import pytest
-from py2tosc.enums import Conversion, PartialType, TriggerCondition
+from py2tosc.enums import ButtonType, Conversion, PartialType, TriggerCondition
 
 from jack.show.motion.motors import motor_spec
 from tests.profiles import PROFILES
-from tools.touchosc_layout import DEFAULT_SCENES, JACK_CONNECTION, build_layout, load_scenes
+from tools.touchosc_layout import DEFAULT_SCENES, JACK_CONNECTION, VEZER_CONNECTION, build_layout, load_scenes
 
 PORT = 21601
+SCENES = (
+    "beginningtolook",
+    "rockinaround",
+    "townmeeting",
+    "jackslament",
+    "whatsthis",
+    "somethingsupwithjack",
+    "merrychristmas",
+    "hollyjolly",
+    "thechristmassong",
+)
 
 
 def address(message) -> str:
@@ -34,11 +45,11 @@ def received(doc):
 
 
 def test_the_layout_is_valid_with_no_warnings():
-    assert build_layout(PROFILES, PORT).validate() == []
+    assert build_layout(PROFILES, PORT, SCENES).validate() == []
 
 
 def test_every_command_has_a_control():
-    doc = build_layout(PROFILES, PORT)
+    doc = build_layout(PROFILES, PORT, SCENES)
     expected = {"/jack/subscribe", "/jack/ping", "/jack/rest", "/jack/mouth/mode/show"}
     for motor, profile in PROFILES.items():
         expected |= {f"/jack/{motor}", f"/jack/{motor}/rest"}
@@ -47,7 +58,7 @@ def test_every_command_has_a_control():
 
 
 def test_every_feedback_message_has_a_control():
-    doc = build_layout(PROFILES, PORT)
+    doc = build_layout(PROFILES, PORT, SCENES)
     expected = {"/jack/mumble", "/jack/mouth/mode/show"}
     for motor in PROFILES:
         expected |= {f"/jack/{motor}", f"/jack/{motor}/volts", f"/jack/{motor}/max_hold"}
@@ -55,7 +66,7 @@ def test_every_feedback_message_has_a_control():
 
 
 def test_subscribe_sends_the_receive_port_as_an_integer_on_press_only():
-    doc = build_layout(PROFILES, PORT)
+    doc = build_layout(PROFILES, PORT, SCENES)
     [(_, message, _)] = [b for b in bindings(doc) if b[0] == "/jack/subscribe"]
     [argument] = message.arguments
     assert (argument.type, argument.conversion, argument.value) == (PartialType.CONSTANT, Conversion.INTEGER, str(PORT))
@@ -63,9 +74,10 @@ def test_subscribe_sends_the_receive_port_as_an_integer_on_press_only():
 
 
 def test_buttons_fire_on_press_only():
-    doc = build_layout(PROFILES, PORT)
+    """Momentary buttons send once, on press; toggles must send both their 1 and their 0, so they are exempt."""
+    doc = build_layout(PROFILES, PORT, SCENES)
     button_addresses = [a for a, m, c in bindings(doc) if m.send and c.control_type.value == "BUTTON"
-                        and a != "/jack/mouth/mode/show"]
+                        and c.get("buttonType") != ButtonType.TOGGLE_PRESS]
     assert button_addresses
     for addr, message, _control in bindings(doc):
         if addr in button_addresses and message.send:
@@ -73,7 +85,7 @@ def test_buttons_fire_on_press_only():
 
 
 def test_the_pivot_fader_is_centred_and_spans_minus_one_to_one():
-    doc = build_layout(PROFILES, PORT)
+    doc = build_layout(PROFILES, PORT, SCENES)
     [(_, message, control)] = [b for b in bindings(doc) if b[0] == "/jack/pivot"]
     [argument] = message.arguments
     assert (argument.scale_min, argument.scale_max) == (-1.0, 1.0)
@@ -81,15 +93,15 @@ def test_the_pivot_fader_is_centred_and_spans_minus_one_to_one():
 
 
 def test_the_mouth_mode_control_is_a_toggle():
-    doc = build_layout(PROFILES, PORT)
+    doc = build_layout(PROFILES, PORT, SCENES)
     [(_, _, control)] = [b for b in bindings(doc) if b[0] == "/jack/mouth/mode/show"]
     assert control.get("buttonType") == py2tosc.enums.ButtonType.TOGGLE_PRESS
 
 
 def test_the_saved_file_loads_back(tmp_path):
     path = tmp_path / "jack.tosc"
-    build_layout(PROFILES, PORT).save(path)
-    assert sent(py2tosc.load(path)) == sent(build_layout(PROFILES, PORT))
+    build_layout(PROFILES, PORT, SCENES).save(path)
+    assert sent(py2tosc.load(path)) == sent(build_layout(PROFILES, PORT, SCENES))
 
 
 def test_the_repo_layout_file_is_up_to_date():
@@ -98,12 +110,12 @@ def test_the_repo_layout_file_is_up_to_date():
 
     repo_file = Path(__file__).resolve().parent.parent / "touchosc" / "jack.tosc"
     profiles = load_profiles([POSES_PATHS[0]], 12.0)
-    assert sent(py2tosc.load(repo_file)) == sent(build_layout(profiles, PORT))
+    assert sent(py2tosc.load(repo_file)) == sent(build_layout(profiles, PORT, load_scenes(DEFAULT_SCENES)))
 
 
 def test_released_faders_snap_back_to_rest():
     """TouchOSC doesn't resend a fader held still, so release must send rest: 0 to Jack, the centre for two-sided."""
-    doc = build_layout(PROFILES, PORT)
+    doc = build_layout(PROFILES, PORT, SCENES)
     for motor in PROFILES:
         [fader] = [control for control in doc.walk() if control.get("name") == f"{motor}_fader"]
         rest = 0.5 if motor_spec(motor).two_sided else 0.0
@@ -112,7 +124,7 @@ def test_released_faders_snap_back_to_rest():
 
 
 def test_jack_messages_use_connection_one_only():
-    doc = build_layout(PROFILES, PORT)
+    doc = build_layout(PROFILES, PORT, SCENES)
     jack = [(a, m.connections) for a, m, _ in bindings(doc) if a.startswith("/jack/")]
     assert jack
     assert {connections for _, connections in jack} == {JACK_CONNECTION}
@@ -147,3 +159,31 @@ def test_the_repo_scenes_file_loads():
 def test_load_scenes_rejects_bad_files(tmp_path, body, problem):
     with pytest.raises(ValueError, match=problem):
         load_scenes(write_scenes(tmp_path, body))
+
+
+def vezer_bindings(doc):
+    return [(a, m, c) for a, m, c in bindings(doc) if a.startswith("/vezer/")]
+
+
+def test_every_scene_has_a_play_toggle_sending_an_integer_on_connection_two():
+    doc = build_layout(PROFILES, PORT, SCENES)
+    assert {a for a, _, _ in vezer_bindings(doc)} == {f"/vezer/{scene}/play" for scene in SCENES}
+    for _, message, control in vezer_bindings(doc):
+        [argument] = message.arguments
+        assert (argument.type, argument.value, argument.conversion) == (PartialType.VALUE, "x", Conversion.INTEGER)
+        assert (message.send, message.receive, message.connections) == (True, False, VEZER_CONNECTION)
+        assert control.get("buttonType") == ButtonType.TOGGLE_PRESS
+
+
+def test_vezer_toggles_sit_below_the_motors_in_rows_of_five():
+    doc = build_layout(PROFILES, PORT, SCENES)
+    [vezer] = [c for c in doc.walk() if c.get("name") == "vezer"]
+    [motors] = [c for c in doc.walk() if c.get("name") == "motors"]
+    assert vezer.frame.y >= motors.frame.y + motors.frame.h
+    rows = [c for c in vezer.children if c.get("name", "").startswith("vezer_row_")]
+    assert [len([b for b in row.walk() if b.control_type.value == "BUTTON"]) for row in rows] == [5, 4]
+
+
+@pytest.mark.parametrize("count", [1, 5, 9])
+def test_any_scene_count_gives_a_valid_layout(count):
+    assert build_layout(PROFILES, PORT, SCENES[:count]).validate() == []
