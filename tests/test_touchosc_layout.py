@@ -154,11 +154,32 @@ def test_the_repo_scenes_file_loads():
         ('[vezer]\nscenes = ["a b"]\n', "reserved"),
         ('[vezer]\nscenes = ["a/b"]\n', "reserved"),
         ("[other]\nscenes = ['a']\n", "no scenes"),
+        ('vezer = "x"\n', "must be a table"),
+        ('[vezer]\nscenes = "abc"\n', "must be a list"),
+        ('[vezer]\nscenes = [""]\n', "empty"),
+        ('[vezer]\nscenes = ["caf\u00e9"]\n', "printable ASCII"),
+        ('[vezer]\nscenes = ["a\\tb"]\n', "printable ASCII"),
+        ("[vezer\nscenes = ['a']\n", "not valid TOML"),
     ],
 )
 def test_load_scenes_rejects_bad_files(tmp_path, body, problem):
     with pytest.raises(ValueError, match=problem):
         load_scenes(write_scenes(tmp_path, body))
+
+
+def test_load_scenes_reports_a_missing_file_as_a_value_error(tmp_path):
+    with pytest.raises(ValueError, match="cannot read"):
+        load_scenes(tmp_path / "absent.toml")
+
+
+def test_the_generator_reports_a_bad_scenes_file_as_a_usage_error(tmp_path, capsys):
+    from tools.touchosc_layout import main
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--scenes", str(tmp_path / "absent.toml"), "--out", str(tmp_path / "out.tosc")])
+    assert exit_info.value.code == 2
+    assert "cannot read" in capsys.readouterr().err
+    assert not (tmp_path / "out.tosc").exists()
 
 
 def vezer_bindings(doc):

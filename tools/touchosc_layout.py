@@ -214,9 +214,23 @@ def _caption(text: str, *, name: str) -> py2tosc.Control:
 
 
 def load_scenes(path: Path) -> tuple[str, ...]:
-    """The Vezer scene names from a scenes.toml, in button order."""
-    with path.open("rb") as file:
-        scenes = tomllib.load(file).get("vezer", {}).get("scenes", [])
+    """The Vezer scene names from a scenes.toml, in button order.
+
+    Anything that would give a missing, broken or ambiguous button is a ValueError naming the file.
+    """
+    try:
+        with path.open("rb") as file:
+            data = tomllib.load(file)
+    except OSError as error:
+        raise ValueError(f"cannot read {path}: {error.strerror}") from error
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"{path} is not valid TOML: {error}") from error
+    vezer = data.get("vezer", {})
+    if not isinstance(vezer, dict):
+        raise ValueError(f"{path}: vezer must be a table ([vezer])")
+    scenes = vezer.get("scenes", [])
+    if not isinstance(scenes, list):
+        raise ValueError(f"{path}: scenes must be a list ([vezer] scenes = [...])")
     if not scenes:
         raise ValueError(f"{path} has no scenes ([vezer] scenes = [...])")
     if not all(isinstance(scene, str) for scene in scenes):
@@ -224,6 +238,11 @@ def load_scenes(path: Path) -> tuple[str, ...]:
     if len(set(scenes)) != len(scenes):
         raise ValueError(f"{path}: duplicate scene name")
     for scene in scenes:
+        if not scene:
+            raise ValueError(f"{path}: a scene name is empty")
+        # OSC addresses are printable ASCII.
+        if not (scene.isascii() and scene.isprintable()):
+            raise ValueError(f"{path}: scene {scene!r} must be printable ASCII")
         if OSC_RESERVED & set(scene):
             raise ValueError(f"{path}: scene {scene!r} contains an OSC-reserved character")
     return tuple(scenes)
