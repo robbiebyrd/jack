@@ -1,11 +1,12 @@
 from pathlib import Path
 
 import py2tosc
+import pytest
 from py2tosc.enums import Conversion, PartialType, TriggerCondition
 
 from jack.show.motion.motors import motor_spec
 from tests.profiles import PROFILES
-from tools.touchosc_layout import JACK_CONNECTION, build_layout
+from tools.touchosc_layout import DEFAULT_SCENES, JACK_CONNECTION, build_layout, load_scenes
 
 PORT = 21601
 
@@ -115,3 +116,34 @@ def test_jack_messages_use_connection_one_only():
     jack = [(a, m.connections) for a, m, _ in bindings(doc) if a.startswith("/jack/")]
     assert jack
     assert {connections for _, connections in jack} == {JACK_CONNECTION}
+
+
+def write_scenes(tmp_path, body):
+    path = tmp_path / "scenes.toml"
+    path.write_text(body)
+    return path
+
+
+def test_load_scenes_reads_the_vezer_list_in_order(tmp_path):
+    path = write_scenes(tmp_path, '[vezer]\nscenes = ["b", "a"]\n')
+    assert load_scenes(path) == ("b", "a")
+
+
+def test_the_repo_scenes_file_loads():
+    assert len(load_scenes(DEFAULT_SCENES)) == 9
+
+
+@pytest.mark.parametrize(
+    "body, problem",
+    [
+        ("[vezer]\nscenes = []\n", "no scenes"),
+        ("[vezer]\nscenes = [1]\n", "must be strings"),
+        ('[vezer]\nscenes = ["a", "a"]\n', "duplicate"),
+        ('[vezer]\nscenes = ["a b"]\n', "reserved"),
+        ('[vezer]\nscenes = ["a/b"]\n', "reserved"),
+        ("[other]\nscenes = ['a']\n", "no scenes"),
+    ],
+)
+def test_load_scenes_rejects_bad_files(tmp_path, body, problem):
+    with pytest.raises(ValueError, match=problem):
+        load_scenes(write_scenes(tmp_path, body))

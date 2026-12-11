@@ -8,6 +8,7 @@ port --port, then press Subscribe. See "TouchOSC support" in SPEC.md and the REA
 """
 
 import argparse
+import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from jack.show.motion.poses import MotorProfile
 
 DEFAULT_RECEIVE_PORT = 21601
 DEFAULT_OUT = Path(__file__).resolve().parent.parent / "touchosc" / "jack.tosc"
+DEFAULT_SCENES = Path(__file__).resolve().parent.parent / "touchosc" / "scenes.toml"
 # A landscape tablet-sized canvas; TouchOSC scales it to the window.
 FRAME = (0, 0, 1024, 768)
 
@@ -27,6 +29,9 @@ FRAME = (0, 0, 1024, 768)
 # layout: connection 1 is Jack (10.10.0.54, send port 9000), connection 2 is Vezer (127.0.0.1, 9006).
 JACK_CONNECTION = "1000000000"
 VEZER_CONNECTION = "0100000000"
+# Characters OSC 1.0 reserves in an address: a scene name holding one would give Vezer an address
+# it cannot match, or a pattern that matches several.
+OSC_RESERVED = frozenset(" #*,/?[]{}")
 
 Colour = tuple[float, float, float, float]
 
@@ -146,6 +151,22 @@ def _caption(text: str, *, name: str) -> py2tosc.Control:
         background=False,
         values=[Value("text", default=text), Value("touch", default=False)],
     )
+
+
+def load_scenes(path: Path) -> tuple[str, ...]:
+    """The Vezer scene names from a scenes.toml, in button order."""
+    with path.open("rb") as file:
+        scenes = tomllib.load(file).get("vezer", {}).get("scenes", [])
+    if not scenes:
+        raise ValueError(f"{path} has no scenes ([vezer] scenes = [...])")
+    if not all(isinstance(scene, str) for scene in scenes):
+        raise ValueError(f"{path}: scene names must be strings")
+    if len(set(scenes)) != len(scenes):
+        raise ValueError(f"{path}: duplicate scene name")
+    for scene in scenes:
+        if OSC_RESERVED & set(scene):
+            raise ValueError(f"{path}: scene {scene!r} contains an OSC-reserved character")
+    return tuple(scenes)
 
 
 def _slug(text: str) -> str:

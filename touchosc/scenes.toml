@@ -1,0 +1,14 @@
+# Vezer compositions the TouchOSC layout gets a toggle for, in button order.
+# Each toggle sends /vezer/<scene>/play 1 (start) then 0 (stop) on TouchOSC connection 2.
+[vezer]
+scenes = [
+    "beginningtolook",
+    "rockinaround",
+    "townmeeting",
+    "jackslament",
+    "whatsthis",
+    "somethingsupwithjack",
+    "merrychristmas",
+    "hollyjolly",
+    "thechristmassong",
+]
