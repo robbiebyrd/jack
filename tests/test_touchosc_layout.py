@@ -167,11 +167,14 @@ def vezer_bindings(doc):
 
 def test_every_scene_has_a_play_toggle_sending_an_integer_on_connection_two():
     doc = build_layout(PROFILES, PORT, SCENES)
-    assert {a for a, _, _ in vezer_bindings(doc)} == {f"/vezer/{scene}/play" for scene in SCENES}
-    for _, message, control in vezer_bindings(doc):
+    plays = [b for b in vezer_bindings(doc) if b[0].endswith("/play")]
+    assert {a for a, _, _ in plays} == {f"/vezer/{scene}/play" for scene in SCENES}
+    for _, message, control in plays:
         [argument] = message.arguments
         assert (argument.type, argument.value, argument.conversion) == (PartialType.VALUE, "x", Conversion.INTEGER)
         assert (message.send, message.receive, message.connections) == (True, False, VEZER_CONNECTION)
+        # Both the 1 and the 0 must go out, so the play message fires on any change, not just the rise.
+        assert [t.condition for t in message.triggers] == [TriggerCondition.ANY]
         assert control.get("buttonType") == ButtonType.TOGGLE_PRESS
 
 
@@ -187,3 +190,15 @@ def test_vezer_toggles_sit_below_the_motors_in_rows_of_five():
 @pytest.mark.parametrize("count", [1, 5, 9])
 def test_any_scene_count_gives_a_valid_layout(count):
     assert build_layout(PROFILES, PORT, SCENES[:count]).validate() == []
+
+
+def test_each_scene_toggle_stops_every_composition_before_playing_its_own():
+    """Vezer plays one composition at a time, so a press sends /vezer/stopcomps (no arguments) and then the play."""
+    doc = build_layout(PROFILES, PORT, SCENES)
+    for _, _, control in vezer_bindings(doc):
+        addresses = [address(m) for m in control.messages]
+        assert addresses == ["/vezer/stopcomps", addresses[1]] and addresses[1].endswith("/play")
+        stop = control.messages[0]
+        assert stop.arguments == []
+        assert [t.condition for t in stop.triggers] == [TriggerCondition.RISE]
+        assert (stop.send, stop.receive, stop.connections) == (True, False, VEZER_CONNECTION)

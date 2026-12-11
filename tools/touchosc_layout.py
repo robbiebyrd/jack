@@ -115,18 +115,23 @@ def _vezer_rows(scenes: Sequence[str]) -> list[py2tosc.Control]:
 
 
 def _scene_toggle(scene: str) -> py2tosc.Control:
-    """A toggle that starts (1) a Vezer composition on its first press and stops it (0) on the next."""
+    """A toggle that starts (1) a Vezer composition on its first press and stops it (0) on the next.
+
+    Vezer plays one composition at a time, so turning a scene on first sends /vezer/stopcomps (no
+    arguments); TouchOSC sends a control's messages in list order.
+    """
     toggle = py2tosc.button(
         name=f"vezer_{_slug(scene)}",
         color=VEZER_COLOUR,
         button_type=ButtonType.TOGGLE_PRESS,
         messages=[
+            ui.osc("/vezer/stopcomps", args=[], on="RISE", receive=False, connections=VEZER_CONNECTION),
             ui.osc(
                 f"/vezer/{scene}/play",
                 args=[ui.value("x", conversion=Conversion.INTEGER)],
                 receive=False,
                 connections=VEZER_CONNECTION,
-            )
+            ),
         ],
     )
     return ui.labelled(toggle, scene, size=16)

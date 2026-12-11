@@ -11,6 +11,8 @@ section: one toggle per scene that starts (1) or stops (0) that Vezer compositio
 - Rows of toggle buttons under the motor columns, one per scene, five per row.
 - Each sends `/vezer/<scene>/play` with an integer: 1 on the first press, 0 on the next
   (TouchOSC `TOGGLE_PRESS`).
+- The press that turns a scene on first sends `/vezer/stopcomps` (no arguments), so Vezer never
+  plays two compositions at once (Boss, added during execution).
 - Those messages go to Vezer only: TouchOSC connection 2, which Boss sets to host `127.0.0.1`,
   send port `9006` (Vezer runs on the same Mac as TouchOSC).
 - Jack's existing messages go to Jack only: connection 1 (today `10.10.0.54:9000`). Today every
